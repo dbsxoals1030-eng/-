@@ -41,6 +41,11 @@ if not idx.exists():
         rows = ast.literal_eval(r.text.strip())[1:]
         parts[name.lower()] = pd.Series({pd.Timestamp(x[0]): float(x[4]) for x in rows})
     pd.DataFrame(parts).to_parquet(idx)
+if not (D / "kospi_long.parquet").exists():  # 200일 이동평균 준비 기간 포함
+    r = requests.get("https://api.finance.naver.com/siseJson.naver", timeout=30, params={
+        "symbol": "KOSPI", "requestType": 1, "startTime": "20150101", "endTime": END, "timeframe": "day"})
+    rows = ast.literal_eval(r.text.strip())[1:]
+    pd.DataFrame({"kospi": {pd.Timestamp(x[0]): float(x[4]) for x in rows}}).to_parquet(D / "kospi_long.parquet")
 days = pd.read_parquet(idx).loc[START:].index
 month_end = pd.Series(days, days).groupby([days.year, days.month]).last()
 jobs = [("fd", d.strftime("%Y%m%d")) for d in month_end]

@@ -29,6 +29,8 @@ class P:
     cash: float = 5e6
     dipbuy: bool = True      # False면 낙폭 조건 없이 매수(비교용)
     value: bool = True       # False면 가치 조건 없이 매수(비교용)
+    mkt: int = 0             # 코스피가 이 기간 이동평균 위일 때만 매수(0이면 미사용)
+    up: bool = False         # 종목이 120일 이동평균 위일 때만 매수
     seed: int = -1           # 0 이상이면 후보 중 무작위 선택(비교용)
 
 def sell_tax(day):
@@ -47,6 +49,9 @@ class Market:
         adj = pd.DataFrame(self.adj)
         self.hi60 = adj.rolling(60, min_periods=60).max().values
         self.val20 = pd.DataFrame(self.val).rolling(20, min_periods=20).mean().values
+        self.ma120 = adj.rolling(120, min_periods=120).mean().values
+        k = pd.read_parquet(D / "kospi_long.parquet")["kospi"]
+        self.mkt = {n: (k > k.rolling(n).mean()).reindex(pd.DatetimeIndex(self.days)).values for n in (120, 200)}
         self.tax = np.array([sell_tax(d) for d in self.days])
         # 마지막 거래 가능일(이후 상장폐지)
         ok = self.o > 0
@@ -64,6 +69,10 @@ def signals(m, p):
         s &= np.isfinite(dd)
         if p.dipbuy:
             s &= dd <= -p.dip
+        if p.up:
+            s &= m.adj > m.ma120
+        if p.mkt:
+            s &= m.mkt[p.mkt][:, None]
     return s, dd
 
 def run(m, p, start, end):
